@@ -1,0 +1,35 @@
+# Environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vscode/
+.idea/
+# Private configuration and credentials
+.env
+.env.*
+.streamlit/secrets.toml
+.aws/
+.codex/
+*.pem
+*.key
+# Permission-unverified market data and fitted artifacts
+data/raw/
+data/processed/
+models/saved/
+models/artifacts/
+*.xlsx
+*.xls
+*.joblib
+*.pkl
+*.pickle
+# Local and historical generated evidence
+academic_documentation/
+final_handover/
+reports/validation/
+*predictions*.csv
+*.zip
+.DS_Store
+Thumbs.db

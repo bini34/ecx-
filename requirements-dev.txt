@@ -1,0 +1,3 @@
+# Install with the tested constraints: -c requirements.lock.txt
+-r requirements.txt
+pytest==9.2.0
