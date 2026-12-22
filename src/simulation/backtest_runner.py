@@ -33,10 +33,10 @@ def backtest(source=None,selection='LWSD2',*,initial_capital=INITIAL_CAPITAL,ml_
         if rows.empty:return unavailable_result('insufficient_observations','No observations in the selected instrument/window.',start_date,len(rows))
     except BacktestDataError as exc:return unavailable_result(exc.code,str(exc),start_date)
     if not execute:
-        return dict(unavailable_result('preparation_only','Validated preparation only; real strategy evaluation is deferred to T06.',start_date,len(rows)),
+        return dict(unavailable_result('preparation_only','Data preparation checked. Running the strategies on real data is not enabled in the dashboard.',start_date,len(rows)),
             status='prepared',instrument_id=key,preparation=source.preparation(key,start_date,end_date))
     if source.namespace!='synthetic':
-        return unavailable_result('real_strategy_runs_deferred','Real ECX strategy execution is deferred to explicitly authorized T06 evaluation.',start_date,len(rows))
+        return unavailable_result('real_strategy_runs_deferred','Running the strategies on real ECX data is not enabled in the dashboard.',start_date,len(rows))
     from src.simulation.trading_engine import ECXTradingSimulator,get_strategy_stats
     accounts={name:ECXTradingSimulator(initial_cash=capital,allowed_symbols={key}) for name in ['buy_and_hold','sma','rsi','ml']}
     histories={name:[capture_nav(sim,rows.trade_date.iloc[0],phase='initial')] for name,sim in accounts.items()}

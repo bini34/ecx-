@@ -118,7 +118,7 @@ def render_workspace_header(page, data):
         "💼 Simulated Trading Cockpit": ("Trading replay", "Your paper trading desk",
             "Step through historical observations, place simulated orders and follow your portfolio and ledger."),
         "📈 Quantitative Strategy Backtesting": ("Strategy backtesting", "Strategy research & preparation",
-            "Inspect causal instrument preparation. Real strategy evaluation remains deferred to T06."),
+            "Check the prepared price data for each exact coffee contract before strategies are run on it."),
         "🎓 Academic Thesis Guide & Team": ("Academic guide", "The research behind the platform",
             "Explore the project structure, thesis outline and historical research materials."),
     }
@@ -180,6 +180,15 @@ def get_cached_replay_window(target_symbol: str, start_date: str) -> pd.DataFram
 def get_backtest_source():
     """One caller-owned immutable verified D06 snapshot; no model activation."""
     return BacktestSource.from_d06()
+
+
+# Default contract for the trading pages: the one used for the strategy results in the report,
+# chosen because it has a long, continuous price history. Falls back to the first option.
+DEFAULT_INSTRUMENT = '["LUBPAA5","Addis Ababa (Saris)",2017]'
+
+
+def default_instrument_index(options):
+    return options.index(DEFAULT_INSTRUMENT) if DEFAULT_INSTRUMENT in options else 0
 
 
 def backtest_instrument_options():
@@ -313,7 +322,9 @@ def main():
         fig.add_trace(go.Bar(x=daily_mkt['trade_date'], y=daily_mkt['total_vol'], name='Volume (tons)', marker=dict(color=CARAMEL, opacity=0.6)), row=2, col=1)
 
         # Annotation for July 2024 Macroeconomic Event
-        fig.add_vline(x=pd.to_datetime('2024-07-29'), line_width=1.5, line_dash="dash", line_color=DOWN_COLOR, annotation_text="July 2024 FX Liberalization", annotation_position="top left")
+        fig.add_vline(x=pd.to_datetime('2024-07-29'), line_width=1.5, line_dash="dash", line_color=DOWN_COLOR,
+                      annotation_text="July 2024 FX Liberalization", annotation_position="top left", row=1, col=1)
+        fig.add_vline(x=pd.to_datetime('2024-07-29'), line_width=1.5, line_dash="dash", line_color=DOWN_COLOR, row=2, col=1)
 
         apply_dark_plotly_layout(fig)
         fig.update_layout(
@@ -552,9 +563,9 @@ def main():
         from src.simulation.performance import capture_nav, report_from_values, display_metrics
 
         st.caption(
-            "Verified D06 instrument observations under the after-close/all-records-received convention. "
-            "Frozen orders use the immediate next reported observation price as a simulation proxy, "
-            "not a verified executable ECX close (configured 0.2% fee per leg)."
+            "Prices are the verified historical observations for the chosen contract, read after each trading day closes. "
+            "An order fills at the next recorded price, which stands in for a real ECX closing price, "
+            "and every buy and sell pays a 0.2% fee."
         )
         if model_availability['status']!='available':
             st.info(model_availability['reason'])
@@ -563,14 +574,15 @@ def main():
         try:replay_contracts = backtest_instrument_options()
         except BacktestDataError as exc:st.error(str(exc));st.stop()
         window_options = {
-            "Retrospective 2025-01-01+ (already evaluated)": "2025-01-01",
-            "Full 2021-2026 (In-Sample Contaminated)": "",
+            "From January 2025 (test period)": "2025-01-01",
+            "Full 2021–2026 (includes model training years)": "",
         }
 
         cfg_col1, cfg_col2, cfg_col3 = st.columns([1.2, 1.8, 1.0])
         with cfg_col1:
             replay_sym = st.selectbox("Symbol / Warehouse / Production Year:", replay_contracts,
-                format_func=lambda value:' / '.join(str(v) for v in json.loads(value)), index=0, key="replay_cfg_sym")
+                format_func=lambda value:' / '.join(str(v) for v in json.loads(value)),
+                index=default_instrument_index(replay_contracts), key="replay_cfg_sym")
         with cfg_col2:
             replay_win_label = st.selectbox(
                 "Replay Window:", list(window_options.keys()), index=0, key="replay_cfg_win"
@@ -837,7 +849,7 @@ def main():
 
                 apply_dark_plotly_layout(fig_price)
                 fig_price.update_layout(
-                    title=f"{replay_sym} Price Replay (No Look-Ahead: Rows 0..{t})",
+                    title=f"{' / '.join(str(v) for v in json.loads(replay_sym))} · price replay (prices shown up to step {t + 1} only)",
                     xaxis_title="Trade Date",
                     yaxis_title="Price (ETB/Feresula)",
                     height=460,
@@ -1051,7 +1063,7 @@ def main():
                 if 'Buy & Hold Benchmark' in bt_ref['stats']:
                     rows.append({'Participant': 'Buy & Hold Benchmark', **bt_ref['stats']['Buy & Hold Benchmark']})
                 else:
-                    st.info('Benchmark performance unavailable: real strategy execution remains deferred to T06. No cash-only invested benchmark is reported.')
+                    st.info('Benchmark performance unavailable: the buy-and-hold benchmark is not run in this replay, so only your own results are scored.')
                 scorecard_df = pd.DataFrame(rows)[['Participant', 'Net Profit (ETB)', 'Total Return (%)', 'Annualized Return (%)', 'Annualized Volatility (%)', 'Max Drawdown (%)', 'Sharpe Ratio', 'Trades Executed', 'Total Fees Paid (ETB)', 'Final Value (ETB)']]
                 st.dataframe(scorecard_df.map(lambda value:'Unavailable' if pd.isna(value) else (f'{value:,.2f}' if isinstance(value,(int,float)) else value)), hide_index=True, width="stretch")
                 st.caption(
@@ -1078,8 +1090,9 @@ def main():
     # =============================================================
     elif active_tab == "📈 Quantitative Strategy Backtesting":
         st.markdown(
-            "Validated D06 preparation for the **retrospective 2025-01-01+** period. "
-            "Exact warehouse/production-year identity and causal warm-up are retained. Real strategy evaluation remains deferred to T06."
+            "Data from **January 2025 onward** (the test period), prepared separately for each exact contract "
+            "(coffee type, warehouse and production year). Indicators only ever use earlier prices. "
+            "This page checks the data; full strategy runs are not enabled in the dashboard."
         )
 
         col_bt1, col_bt2 = st.columns(2)
@@ -1087,7 +1100,8 @@ def main():
             try:top_liquid = backtest_instrument_options()
             except BacktestDataError as exc:st.error(str(exc));st.stop()
             bt_symbol = st.selectbox("Select exact instrument for preparation:", top_liquid,
-                format_func=lambda value:' / '.join(str(v) for v in json.loads(value)),index=0)
+                format_func=lambda value:' / '.join(str(v) for v in json.loads(value)),
+                index=default_instrument_index(top_liquid))
         with col_bt2:
             init_cap = st.number_input("Starting Virtual Capital (ETB):", min_value=100_000.0, max_value=10_000_000.0, value=1_000_000.0, step=100_000.0)
 
@@ -1096,7 +1110,7 @@ def main():
             if bt_results['status']=='prepared':
                 st.info(bt_results['reason']);st.info(model_availability['reason'])
                 counts=bt_results['preparation']['counts']
-                st.dataframe(pd.DataFrame([dict(Strategy=k,Eligible_decisions=v,Observations=counts['observations']) for k,v in counts['eligible'].items()]),hide_index=True)
+                st.dataframe(pd.DataFrame([{'Strategy': k, 'Eligible decisions': v, 'Observations': counts['observations']} for k,v in counts['eligible'].items()]),hide_index=True)
                 st.stop()
             if bt_results['status'] == 'unavailable':
                 st.warning(bt_results['reason'])
@@ -1150,21 +1164,23 @@ def main():
     # =============================================================
     elif active_tab == "🎓 Academic Thesis Guide & Team":
         st.markdown("""
-        This project is designed as a university graduation capstone thesis for a **group of 4 students**.
-        Here is the exact task division, methodology breakdown, and thesis report organization.
+        This platform is our senior project for predicting ECX coffee prices and testing trading ideas on historical data.
+        Below are the team, the report structure and the research figures.
         """)
 
-        t1, t2, t3 = st.tabs(["👥 Team Roles & Contributions", "📑 Thesis Report Chapters", "📊 Research Visualizations"])
+        t1, t2, t3 = st.tabs(["👥 Team", "📑 Thesis Report Chapters", "📊 Research Visualizations"])
 
         with t1:
             st.markdown("""
-            ### Group Task Allocation (4 Students)
-            | Member | Role | Key Contributions for Thesis Report & Defense |
+            ### Team and responsibilities
+            Senior project team, HiLCoE School of Computer Science and Technology · Advisor: **Dr. Eyob N.**
+
+            | Team member | Area | What it covers |
             | :--- | :--- | :--- |
-            | **Student 1 (Project Lead)** | **Data Engineering & Market Preprocessing** | Raw ECX data ingestion, unit conversions (Feresula & Tons), missing value forward-fill, feature decomposition (Origin, Processing, Grade), Chapter 1 & 3 writing. |
-            | **Student 2** | **Machine Learning & Time-Series Modeling** | Feature engineering (lags, rolling averages, RSI, market index), stationary return formulation, comparative model benchmarking (Ridge, RF, XGBoost), Chapter 4 ML analysis. |
-            | **Student 3** | **Trading Simulation & Quantitative Strategy** | Design of the ECX paper trading simulation engine, transaction fee and contract size mechanics, backtesting strategies (SMA crossover, RSI, ML-signals), Sharpe ratio & Drawdown analytics. |
-            | **Student 4** | **Software Architecture & Web Platform UI** | Development of the interactive Streamlit platform dashboard, real-time forecast visualizer, virtual trading cockpit integration, system testing, Chapter 5 & live defense demo. |
+            | **Mearon Daniel** | **Data Collection, Preprocessing & Feature Engineering** | Raw ECX trade records, cleaning and unit conversion (feresula and tons), building daily price series for each contract, and the price features (lags, moving averages, RSI) that only use earlier data. |
+            | **Zekarias Habtamu** | **Machine Learning, Model Evaluation & Price Prediction** | Training and comparing the forecasting models against the persistence baseline, walk-forward evaluation, error metrics (RMSE, MAE, MAPE) and the price prediction page. |
+            | **Biniyam Ambachew** | **Trading Simulation, Backtesting & Portfolio Performance** | The paper-trading engine (orders, 0.2% fee, next-day fills), the SMA, RSI and buy-and-hold strategies, and portfolio results such as return, drawdown and Sharpe ratio. |
+            | **Adonawit Fiseha** | **System Architecture, Dashboard, Testing & Deployment** | Overall system design, the Streamlit dashboard, automated and manual testing, and running and deploying the platform. |
             """)
 
         with t2:
