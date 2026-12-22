@@ -251,12 +251,27 @@ def require_source(value=None):
     raise BacktestDataError('incompatible_source','Legacy/raw feature frames cannot bypass D06. Supply the approved source or an explicit synthetic-validation source.')
 
 
+_REASON_TEXT={
+    'insufficient_history_30':'fewer than 30 earlier price observations',
+    'missing_current_price':'no price recorded for this day',
+    'missing_price_in_prior_30':'a price is missing in the previous 30 observations',
+    'insufficient_or_missing_market_history_30':'not enough market-wide history yet',
+    'unavailable_required_feature':'a required input feature is not available yet',
+}
+
+
+def _plain_reasons(codes):
+    """Readable version of feature-exclusion codes for on-screen messages."""
+    parts=[c for c in str(codes).split(';') if c and c!='nan']
+    return '; '.join(_REASON_TEXT.get(c,c.replace('_',' ')) for c in parts)+'.' if parts else 'features not ready.'
+
+
 def predict_at_observation(frame,*,namespace,dataset_contract,service=None,model_id=None):
     """One causal observation through P02, with temporal/provenance binding."""
     row=frame.iloc[0];feature_ready=bool(row.feature_eligible)
     price=None if pd.isna(row.closing_price_birr) else float(row.closing_price_birr)
     prediction=unavailable('no_compatible_model',NO_MODEL_REASON)
-    if not feature_ready:prediction=unavailable('ineligible_features','Forecast unavailable: '+str(row.exclusion_reasons))
+    if not feature_ready:prediction=unavailable('ineligible_features','Forecast unavailable: '+_plain_reasons(row.exclusion_reasons))
     elif service is not None:
         if not isinstance(service,InferenceService) or service.namespace!=namespace:
             prediction=unavailable('untrusted_model','Forecast unavailable: service/data provenance namespaces differ.')
