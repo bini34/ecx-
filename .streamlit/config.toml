@@ -3,9 +3,10 @@ toolbarMode = "minimal"
 
 [theme]
 base = "dark"
-primaryColor = "#85D9B3"
-backgroundColor = "#0D1518"
-secondaryBackgroundColor = "#142024"
-textColor = "#EEF2E9"
-redColor = "#F28B82"
-greenColor = "#85D9B3"
+primaryColor = "#D4A24C"              # gold
+backgroundColor = "#14100C"           # espresso
+secondaryBackgroundColor = "#221A13"  # roasted brown (cards, inputs, sidebar)
+textColor = "#F3EAD9"                 # cream
+redColor = "#E06C5A"
+greenColor = "#6FBF73"
+font = "sans serif"

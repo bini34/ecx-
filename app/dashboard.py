@@ -28,8 +28,28 @@ from plotly.subplots import make_subplots
 import streamlit as st
 
 
-UP_COLOR = "#85D9B3"
-DOWN_COLOR = "#F28B82"
+# Palette shared with the stylesheet (espresso, gold, cream, coffee-leaf teal)
+GOLD, GOLD2, CREAM, CARAMEL, TEAL, SAGE, LILAC, ROSE = (
+    '#D4A24C', '#F0C674', '#E6D9C3', '#C4703A', '#4FBFA5', '#8DBF8B', '#B69CD9', '#E59A8C')
+MUTED, NEUTRAL = '#8A7B6A', '#9C8F80'
+UP_COLOR = "#6FBF73"
+DOWN_COLOR = "#E06C5A"
+SERIES = [GOLD, TEAL, CARAMEL, LILAC, SAGE, CREAM, ROSE]
+COFFEE_SCALE = ['#9C7A55', '#B98A5A', CARAMEL, GOLD, GOLD2]
+
+PAGE_ICONS = {
+    "📊 Market Overview & KPIs": ("monitoring", "Market overview"),
+    "🗺️ Origin & Quality Deep Dive": ("public", "Origin & quality"),
+    "🔮 ML Price Prediction Engine": ("query_stats", "Price prediction"),
+    "💼 Simulated Trading Cockpit": ("account_balance_wallet", "Trading replay"),
+    "📈 Quantitative Strategy Backtesting": ("ssid_chart", "Strategy backtesting"),
+    "🎓 Academic Thesis Guide & Team": ("auto_stories", "About the project"),
+}
+
+CUP_SVG = ('<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#F0C674" stroke-width="1.7" '
+           'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+           '<path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/>'
+           '<path d="M8 2.5c0 1 1 1.5 1 2.5s-1 1.5-1 2.5"/><path d="M12 2.5c0 1 1 1.5 1 2.5s-1 1.5-1 2.5"/></svg>')
 
 FIG_DIR = PATHS.figures
 TAB_DIR = PATHS.tables
@@ -65,47 +85,60 @@ def format_compact_tons(value: float) -> str:
 
 def apply_dark_plotly_layout(fig: go.Figure) -> go.Figure:
     """Apply workspace styling without changing the plotted observations."""
+    soft = 'rgba(243,234,217,0.06)'
     fig.update_layout(
         template="plotly_dark",
-        paper_bgcolor="#111C20",
-        plot_bgcolor="#111C20",
-        font=dict(family="Segoe UI, Trebuchet MS, sans-serif", color="#CBD7D2", size=12),
-        colorway=[UP_COLOR, "#D7B67B", "#8FB9D1", DOWN_COLOR, "#B5A1C8"],
-        hoverlabel=dict(bgcolor="#203238", bordercolor="#47616A", font_color="#EEF2E9"),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter, -apple-system, Segoe UI, sans-serif", color=CREAM, size=12),
+        colorway=SERIES,
+        hoverlabel=dict(bgcolor="#231A13", bordercolor=GOLD, font=dict(color=CREAM, size=12)),
         legend=dict(bgcolor="rgba(0,0,0,0)", font_size=11),
     )
-    fig.update_xaxes(gridcolor="#26363B", zerolinecolor="#3D5055", automargin=True)
-    fig.update_yaxes(gridcolor="#26363B", zerolinecolor="#3D5055", automargin=True)
+    fig.update_xaxes(gridcolor=soft, zerolinecolor=soft, showline=False, tickfont=dict(color=MUTED),
+                     automargin=True, showspikes=True, spikemode='across', spikesnap='cursor',
+                     spikethickness=1, spikedash='dot', spikecolor='rgba(240,198,116,0.55)')
+    fig.update_yaxes(gridcolor=soft, zerolinecolor=soft, showline=False, tickfont=dict(color=MUTED), automargin=True)
+    try:  # rounded bar corners (plotly >= 5.19)
+        fig.update_traces(selector=dict(type='bar'), marker_cornerradius=4)
+    except ValueError:
+        pass
     return fig
 
 
 def render_workspace_header(page, data):
     """Presentation-only header. Escape dataset-derived text before HTML output."""
     pages = {
-        "📊 Market Overview & KPIs": ("Market overview", "Coffee market overview.",
+        "📊 Market Overview & KPIs": ("Market overview", "Coffee market overview",
             "Explore historical prices, traded volume and coffee quality across the supplied ECX snapshot."),
-        "🗺️ Origin & Quality Deep Dive": ("Origin & quality", "Origins, grades & price patterns.",
+        "🗺️ Origin & Quality Deep Dive": ("Origin & quality", "Origins, grades & price patterns",
             "Compare regional price patterns, quality grades and the warehouses behind the observations."),
-        "🔮 ML Price Prediction Engine": ("Price prediction", "Price history & forecasts.",
+        "🔮 ML Price Prediction Engine": ("Price prediction", "Price history & forecasts",
             "Review stored price history and forecast availability. Unavailable models remain explicitly identified."),
-        "💼 Simulated Trading Cockpit": ("Trading replay", "Your paper trading desk.",
+        "💼 Simulated Trading Cockpit": ("Trading replay", "Your paper trading desk",
             "Step through historical observations, place simulated orders and follow your portfolio and ledger."),
-        "📈 Quantitative Strategy Backtesting": ("Strategy backtesting", "Strategy research & preparation.",
+        "📈 Quantitative Strategy Backtesting": ("Strategy backtesting", "Strategy research & preparation",
             "Inspect causal instrument preparation. Real strategy evaluation remains deferred to T06."),
-        "🎓 Academic Thesis Guide & Team": ("Academic guide", "The research behind the platform.",
+        "🎓 Academic Thesis Guide & Team": ("Academic guide", "The research behind the platform",
             "Explore the project structure, thesis outline and historical research materials."),
     }
+    accents = {"Market overview": "market", "Origin & quality": "price patterns", "Price prediction": "forecasts",
+               "Trading replay": "paper trading", "Strategy backtesting": "Strategy",
+               "Academic guide": "research"}
     section, title, description = pages[page]
+    title_html = escape(title)
+    accent = accents.get(section)
+    if accent and accent in title:
+        title_html = title_html.replace(escape(accent), f"<em>{escape(accent)}</em>", 1)
     last_date = data['trade_date'].max()
     date_label = last_date.strftime('%d %b %Y') if pd.notna(last_date) else 'Date unavailable'
     st.markdown(f"""
         <header class="ecx-workspace">
             <div class="ecx-utility">
-                <span>Research workspace &nbsp;/&nbsp; <b>{escape(section)}</b></span>
-                <span class="ecx-snapshot">Historical snapshot · through {escape(date_label)}</span>
+                <span class="ecx-snapshot">Historical data through {escape(date_label)}</span>
             </div>
-            <div class="ecx-eyebrow">ECX coffee · {escape(section)}</div>
-            <h1>{escape(title)}</h1>
+            <span class="ecx-eyebrow">ECX coffee · {escape(section)}</span>
+            <h1>{title_html}</h1>
             <p>{escape(description)}</p>
         </header>
     """, unsafe_allow_html=True)
@@ -188,11 +221,10 @@ def main():
 
     # Sidebar
     st.sidebar.markdown("""
-        <div class="ecx-brand">
-            <span class="ecx-monogram" aria-hidden="true">ecx.</span>
-            <div class="ecx-brand-copy"><strong>COFFEE MARKET</strong><span>Research &amp; paper trading</span></div>
-        </div>
-        <div class="ecx-nav-label">WORKSPACE</div>
+        <div class="brand"><div class="brand-mark">""" + CUP_SVG + """</div><div>
+            <div class="brand-name">ECX <b>Coffee</b></div>
+            <div class="brand-tag">Analyze · Predict · Trade</div></div></div>
+        <div class="nav-label">Navigate</div>
     """, unsafe_allow_html=True)
     active_tab = st.sidebar.radio(
         "Select Platform Module:",
@@ -204,15 +236,16 @@ def main():
             "📈 Quantitative Strategy Backtesting",
             "🎓 Academic Thesis Guide & Team"
         ],
+        format_func=lambda k: f":material/{PAGE_ICONS[k][0]}: &nbsp;{PAGE_ICONS[k][1]}",
         label_visibility="collapsed",
     )
 
     st.sidebar.markdown(f"""
-        <div class="ecx-sidebar-note">
-            <strong>HISTORICAL RESEARCH</strong><br>
-            {len(df):,} stored records · {df['symbol'].nunique():,} symbols<br>
-            Quotes in ETB / feresula (17 kg)<br>
-            Paper trading · no live execution
+        <div class="side-facts">
+            <b>Market</b> ECX local coffee<br>
+            <b>Records</b> {len(df):,} · {df['symbol'].nunique():,} symbols<br>
+            <b>Unit</b> ETB per feresula (17 kg)<br>
+            <b>Mode</b> Paper trading only
         </div>
     """, unsafe_allow_html=True)
     render_workspace_header(active_tab, df)
@@ -272,12 +305,12 @@ def main():
         fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, row_heights=[0.75, 0.25])
 
         # Price and Moving averages
-        fig.add_trace(go.Scatter(x=daily_mkt['trade_date'], y=daily_mkt['avg_price'], name='Daily Avg Price', line=dict(color='#848E9C', width=1.2)), row=1, col=1)
-        fig.add_trace(go.Scatter(x=daily_mkt['trade_date'], y=daily_mkt['MA30'], name='30-Day Moving Average', line=dict(color=UP_COLOR, width=2)), row=1, col=1)
-        fig.add_trace(go.Scatter(x=daily_mkt['trade_date'], y=daily_mkt['MA90'], name='90-Day Moving Average', line=dict(color='#38BDF8', width=2.5)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=daily_mkt['trade_date'], y=daily_mkt['avg_price'], name='Daily Avg Price', line=dict(color=NEUTRAL, width=1.2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=daily_mkt['trade_date'], y=daily_mkt['MA30'], name='30-Day Moving Average', line=dict(color=GOLD, width=2)), row=1, col=1)
+        fig.add_trace(go.Scatter(x=daily_mkt['trade_date'], y=daily_mkt['MA90'], name='90-Day Moving Average', line=dict(color=TEAL, width=2.5)), row=1, col=1)
 
         # Volume bars (bright emerald at 60% opacity)
-        fig.add_trace(go.Bar(x=daily_mkt['trade_date'], y=daily_mkt['total_vol'], name='Volume (tons)', marker=dict(color=UP_COLOR, opacity=0.55)), row=2, col=1)
+        fig.add_trace(go.Bar(x=daily_mkt['trade_date'], y=daily_mkt['total_vol'], name='Volume (tons)', marker=dict(color=CARAMEL, opacity=0.6)), row=2, col=1)
 
         # Annotation for July 2024 Macroeconomic Event
         fig.add_vline(x=pd.to_datetime('2024-07-29'), line_width=1.5, line_dash="dash", line_color=DOWN_COLOR, annotation_text="July 2024 FX Liberalization", annotation_position="top left")
@@ -304,15 +337,15 @@ def main():
                 values='volume_ton',
                 names='processing_type',
                 color='processing_type',
-                color_discrete_map={'Unwashed': '#D49A56', 'Washed': '#3BA99C'},
+                color_discrete_map={'Unwashed': GOLD, 'Washed': TEAL},
                 labels={'processing_type': 'Processing Method', 'volume_ton': 'Volume (tons)'},
                 hole=0.45,
             )
             fig_proc.update_traces(
                 textposition='outside',
                 textinfo='percent+label',
-                textfont=dict(color='#EAECEF'),
-                outsidetextfont=dict(color='#EAECEF'),
+                textfont=dict(color=CREAM),
+                outsidetextfont=dict(color=CREAM),
             )
             apply_dark_plotly_layout(fig_proc)
             fig_proc.update_layout(margin=dict(l=20, r=20, t=35, b=35), height=320, showlegend=False)
@@ -329,7 +362,7 @@ def main():
                 category_orders={'grade': grade_order},
                 color='grade',
                 labels={'grade': 'Grade', 'closing_price_birr': 'Price (ETB/Feresula)'},
-                color_discrete_sequence=px.colors.sequential.Teal,
+                color_discrete_sequence=COFFEE_SCALE,
             )
             apply_dark_plotly_layout(fig_gr)
             fig_gr.update_layout(margin=dict(l=10, r=10, t=20, b=20), height=320, showlegend=False)
@@ -370,6 +403,7 @@ def main():
         fig_origin = px.scatter(
             origin_df, x='trade_date', y='closing_price_birr',
             color='grade', size='volume_ton', hover_data=['symbol', 'warehouse', 'description'],
+            color_discrete_sequence=SERIES,
             labels={
                 'closing_price_birr': 'Price (ETB/Feresula)',
                 'trade_date': 'Trade Date',
@@ -407,7 +441,7 @@ def main():
                     orientation='h',
                     color='volume_ton',
                     labels={'volume_ton': 'Volume (tons)', 'warehouse': 'Warehouse'},
-                    color_continuous_scale='Teal',
+                    color_continuous_scale=COFFEE_SCALE,
                 )
                 apply_dark_plotly_layout(fig_wh)
                 fig_wh.update_layout(
@@ -426,7 +460,7 @@ def main():
                 y='volume_ton',
                 labels={'production_year': 'Harvest year', 'volume_ton': 'Volume (tons)'},
             )
-            fig_py.update_traces(marker_color=UP_COLOR)
+            fig_py.update_traces(marker_color=GOLD)
             apply_dark_plotly_layout(fig_py)
             fig_py.update_layout(height=320, margin=dict(l=10, r=10, t=10, b=10), coloraxis_showscale=False)
             fig_py.update_xaxes(dtick=1)
@@ -488,7 +522,7 @@ def main():
         fig_pred.add_trace(go.Scatter(
             x=recent_history['trade_date'], y=recent_history['closing_price_birr'],
             mode='lines+markers', name='Stored historical closing prices',
-            line=dict(color='#848E9C', width=2), marker=dict(size=5, color='#EAECEF'),
+            line=dict(color=GOLD, width=2), marker=dict(size=5, color=GOLD2),
         ))
         apply_dark_plotly_layout(fig_pred)
         fig_pred.update_layout(title=f"Stored price history for {sym}",
@@ -747,7 +781,7 @@ def main():
                     y=visible_df['closing_price_birr'],
                     mode='lines+markers' if len(x_idx) < 40 else 'lines',
                     name=f'{replay_sym} Price',
-                    line=dict(color='#EAECEF', width=2),
+                    line=dict(color=GOLD, width=2),
                     customdata=date_strs,
                     hovertemplate='Step %{x} (%{customdata})<br>Price: %{y:,.0f} ETB/Fer<extra></extra>',
                 ))
@@ -761,7 +795,7 @@ def main():
                         y=[b['price'] for b in buys],
                         mode='markers',
                         name='BUY Fill',
-                        marker=dict(symbol='triangle-up', size=13, color=UP_COLOR, line=dict(color='#FFFFFF', width=1)),
+                        marker=dict(symbol='triangle-up', size=13, color=UP_COLOR, line=dict(color='#1A120B', width=1)),
                         text=[f"{b['tag']} BUY {b['volume_ton']:.2f}t" for b in buys],
                         hovertemplate='%{text}<br>@ %{y:,.0f} ETB<extra></extra>',
                     ))
@@ -771,7 +805,7 @@ def main():
                         y=[s['price'] for s in sells],
                         mode='markers',
                         name='SELL Fill',
-                        marker=dict(symbol='triangle-down', size=13, color=DOWN_COLOR, line=dict(color='#FFFFFF', width=1)),
+                        marker=dict(symbol='triangle-down', size=13, color=DOWN_COLOR, line=dict(color='#1A120B', width=1)),
                         text=[f"{s['tag']} SELL {s['volume_ton']:.2f}t" for s in sells],
                         hovertemplate='%{text}<br>@ %{y:,.0f} ETB<extra></extra>',
                     ))
@@ -975,17 +1009,17 @@ def main():
                 ghost_bh_y = ghost_slice['Buy_and_Hold'].tolist() if 'Buy & Hold Benchmark' in bt_ref['stats'] else None
 
                 fig_perf = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.10, row_heights=[0.68, 0.32])
-                fig_perf.add_trace(go.Scatter(x=eq_hist_df['bar_idx'], y=eq_hist_df['equity'], name='Player Portfolio', line=dict(color='#38BDF8', width=2.5)), row=1, col=1)
+                fig_perf.add_trace(go.Scatter(x=eq_hist_df['bar_idx'], y=eq_hist_df['equity'], name='Player Portfolio', line=dict(color=GOLD, width=2.5)), row=1, col=1)
                 if ghost_ml_y is not None:
-                    fig_perf.add_trace(go.Scatter(x=ghost_x, y=ghost_ml_y, name='ML Signal Ghost (Ridge)', line=dict(color=UP_COLOR, width=2, dash='dot')), row=1, col=1)
+                    fig_perf.add_trace(go.Scatter(x=ghost_x, y=ghost_ml_y, name='ML Signal Ghost (Ridge)', line=dict(color=TEAL, width=2, dash='dot')), row=1, col=1)
                 if ghost_bh_y is not None:
-                    fig_perf.add_trace(go.Scatter(x=ghost_x, y=ghost_bh_y, name='Buy & Hold Ghost', line=dict(color='#848E9C', width=1.8, dash='dash')), row=1, col=1)
+                    fig_perf.add_trace(go.Scatter(x=ghost_x, y=ghost_bh_y, name='Buy & Hold Ghost', line=dict(color=NEUTRAL, width=1.8, dash='dash')), row=1, col=1)
 
                 dd_series = [None if value is None else -100*value for value in player_report['drawdown']['values']]
                 fig_perf.add_trace(
                     go.Scatter(
                         x=eq_hist_df['bar_idx'], y=dd_series, name='Player Drawdown (%)',
-                        fill='tozeroy', fillcolor='rgba(246, 70, 93, 0.22)', line=dict(color=DOWN_COLOR, width=1.5),
+                        fill='tozeroy', fillcolor='rgba(224, 108, 90, 0.22)', line=dict(color=DOWN_COLOR, width=1.5),
                     ),
                     row=2, col=1,
                 )
@@ -1094,11 +1128,11 @@ def main():
         # Plot Equity Curves
         st.markdown("### Cumulative Portfolio Growth Over Time — Retrospective 2025-01-01+ (ETB)")
         fig_bt = go.Figure()
-        fig_bt.add_trace(go.Scatter(x=eq_df['date'], y=eq_df['Buy_and_Hold'], name='Buy & Hold Benchmark', line=dict(color='#9BA3B0', width=2, dash='dash')))
-        fig_bt.add_trace(go.Scatter(x=eq_df['date'], y=eq_df['SMA_Crossover'], name='SMA Trend Crossover (7/21)', line=dict(color='#38BDF8', width=2)))
-        fig_bt.add_trace(go.Scatter(x=eq_df['date'], y=eq_df['RSI_Strategy'], name='RSI Mean Reversion', line=dict(color='#F0B90B', width=2)))
+        fig_bt.add_trace(go.Scatter(x=eq_df['date'], y=eq_df['Buy_and_Hold'], name='Buy & Hold Benchmark', line=dict(color=NEUTRAL, width=2, dash='dash')))
+        fig_bt.add_trace(go.Scatter(x=eq_df['date'], y=eq_df['SMA_Crossover'], name='SMA Trend Crossover (7/21)', line=dict(color=TEAL, width=2)))
+        fig_bt.add_trace(go.Scatter(x=eq_df['date'], y=eq_df['RSI_Strategy'], name='RSI Mean Reversion', line=dict(color=GOLD, width=2)))
         if bt_results['ml_status']['status'] == 'available':
-            fig_bt.add_trace(go.Scatter(x=eq_df['date'], y=eq_df['ML_Signal_Strategy'], name='ML Signal Strategy (Ridge)', line=dict(color=UP_COLOR, width=2.5)))
+            fig_bt.add_trace(go.Scatter(x=eq_df['date'], y=eq_df['ML_Signal_Strategy'], name='ML Signal Strategy (Ridge)', line=dict(color=LILAC, width=2.5)))
 
         apply_dark_plotly_layout(fig_bt)
         fig_bt.update_layout(
@@ -1176,6 +1210,9 @@ def main():
                 if os.path.exists(fpath):
                     st.markdown(f"**{title}**")
                     st.image(fpath, width="stretch")
+
+    st.markdown('<div class="fineprint">Research and education tool using historical ECX data. Simulated trades only; '
+                'nothing here is financial advice.</div>', unsafe_allow_html=True)
 
 
 if __name__ == '__main__':
