@@ -411,9 +411,13 @@ def main():
 
         st.markdown(f"### Historical Price Behavior: {selected_origin} Coffee ({selected_grade})")
 
+        grade_order = sorted(origin_df['grade'].astype(str).unique(), key=lambda g: (not g.isdigit(), g))
         fig_origin = px.scatter(
-            origin_df, x='trade_date', y='closing_price_birr',
-            color='grade', size='volume_ton', hover_data=['symbol', 'warehouse', 'description'],
+            origin_df.assign(grade=origin_df['grade'].astype(str)),
+            x='trade_date', y='closing_price_birr',
+            color='grade', size='volume_ton', size_max=14, opacity=0.75,
+            category_orders={'grade': grade_order},
+            hover_data={'symbol': True, 'warehouse': True, 'description': True, 'volume_ton': ':.1f'},
             color_discrete_sequence=SERIES,
             labels={
                 'closing_price_birr': 'Price (ETB/Feresula)',
@@ -424,11 +428,20 @@ def main():
                 'warehouse': 'Warehouse',
                 'description': 'Description',
             },
-            title=f"ECX Transactions for {selected_origin} (Bubble Size = Volume (tons))"
         )
+        fig_origin.update_traces(marker=dict(line=dict(width=0)))
         apply_dark_plotly_layout(fig_origin)
-        fig_origin.update_layout(height=480, margin=dict(l=20, r=20, t=45, b=20))
+        fig_origin.update_layout(
+            height=460, margin=dict(l=8, r=24, t=36, b=40), hovermode='closest',
+            legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='left', x=0,
+                        title=dict(text='Grade', side='left')),
+        )
+        if len(origin_df):
+            pad = pd.Timedelta(days=30)
+            fig_origin.update_xaxes(range=[origin_df['trade_date'].min() - pad, origin_df['trade_date'].max() + pad])
+        fig_origin.update_xaxes(showspikes=False)
         st.plotly_chart(fig_origin, width="stretch")
+        st.caption("Every dot is one ECX transaction; dot size shows the traded volume.")
 
         c1, c2 = st.columns(2)
         with c1:
